@@ -1,1 +1,2 @@
 # One repository per line: owner/name. Listed even below the star minimum.
+ogentoai/bloodseo
