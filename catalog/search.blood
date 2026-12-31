@@ -31,6 +31,8 @@ pub enum Msg {
     Sort(str)
     Clear
     More
+    /// The end of the list came near the screen, or left it.
+    End(bool)
     Retry
     Loaded(web.Query.Reply)
 }
@@ -49,8 +51,16 @@ pub fn on_mount(mut s: State, env: web.Env, mut c: web.Cmds<Msg>) {
     fetch_all(mut s, mut c)
 }
 
+priv fn has_more(s: State) -> bool {
+    s.ready && select(s.all, s.filter).len() > s.shown
+}
+
 pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     s.load.listen(mut sub) { move r => .Loaded(move r) }
+    // Endless scroll. The key changes with every page, so a tall screen keeps loading until it is full.
+    if has_more(s) {
+        sub.intersect("end-${s.shown}", .Select(".after"), root_margin: "0px 0px 1200px 0px") { e => .End(e.visible) }
+    }
 }
 
 priv fn decode(res: Result<web.Response, web.NetError>) -> Result<Vec<Project>, str> {
@@ -80,6 +90,9 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .Sort(o) => { s.filter.sort = move o; refilter(mut s, mut c) },
         .Clear => { s.filter = Filter {}; refilter(mut s, mut c) },
         .More => { s.shown += PAGE },
+        .End(near) => {
+            if near && has_more(s) { s.shown += PAGE } else { c.skip_draw() }
+        },
         .Retry => fetch_all(mut s, mut c),
         .Loaded(reply) => {
             let loaded: Option<Vec<Project>> = .None
