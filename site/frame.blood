@@ -37,6 +37,10 @@ pub fn head_of(m: Meta) -> web.Head from { m } {
 
 priv fn nav_link(href: str, label: str, here: str, mut v: web.View<()>) {
     v.link(href) { v =>
+        if href.starts_with("https://") {
+            v.attr("target", "_blank")
+            v.attr("rel", "noopener")
+        }
         if href == here { v.attr("aria-current", "page") }
         v.text(label)
     }
@@ -59,7 +63,11 @@ pub fn draw_footer(checked: str, mut v: web.View<()>) {
     v.footer(class: "foot") { v =>
         v.p { v =>
             v.text("Built in Blood with ")
-            v.link("https://github.com/anomalyco/blood-web") { v => v.text("blood-web") }
+            v.link("https://github.com/anomalyco/blood-web") { v =>
+                v.attr("target", "_blank")
+                v.attr("rel", "noopener")
+                v.text("blood-web")
+            }
             v.text(". An independent project, not run by Anomaly.")
         }
         v.p { v =>

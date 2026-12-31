@@ -32,6 +32,8 @@ pub fn draw_row<M>(p: Project, mut v: web.View<M>) {
         v.div(class: "row__main") { v =>
             v.h3(class: "row__name") { v =>
                 v.link("https://github.com/${p.repo}") { v =>
+                    v.attr("target", "_blank")
+                    v.attr("rel", "noopener")
                     v.span(class: "row__owner") { v => v.text(owner_part(p.repo)) }
                     v.span { v => v.text(name_part(p.repo)) }
                 }
