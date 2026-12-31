@@ -1,0 +1,63 @@
+/// One project in a list. The site build and the island draw the same markup.
+namespace catalog
+
+/// "ann/" in "ann/ui-kit".
+priv fn owner_part(repo: str) -> str {
+    let slash = repo.find("/") ?? return ""
+    repo[0..slash + 1].clone()
+}
+
+priv fn name_part(repo: str) -> str {
+    let slash = repo.find("/") ?? return repo.clone()
+    repo[slash + 1..repo.len()].clone()
+}
+
+pub fn draw_type<M>(p: Project, mut v: web.View<M>) {
+    v.span(class: "type") { v =>
+        if p.package {
+            v.attr("title", "Positive: has a package.blood")
+        } else {
+            v.attr("title", "Negative: no package.blood")
+        }
+        v.span { v => v.text(p.kind) }
+        v.el("sup") { v =>
+            if p.package { v.text("+") } else { v.text("−") }
+        }
+    }
+}
+
+pub fn draw_row<M>(p: Project, mut v: web.View<M>) {
+    v.li(key: p.repo, class: "row") { v =>
+        draw_type(p, mut v)
+        v.div(class: "row__main") { v =>
+            v.h3(class: "row__name") { v =>
+                v.link("https://github.com/${p.repo}") { v =>
+                    v.span(class: "row__owner") { v => v.text(owner_part(p.repo)) }
+                    v.span { v => v.text(name_part(p.repo)) }
+                }
+            }
+            v.p(class: "row__about") { v => v.text(p.about) }
+            v.p(class: "row__meta") { v =>
+                v.span { v => v.text(topic_name(p.topic)) }
+                if !p.license.is_empty() {
+                    v.span(class: "row__license") { v => v.text(p.license) }
+                }
+                v.span { v => v.text("Updated ${p.pushed}") }
+                if p.archived {
+                    v.span(class: "row__archived") { v => v.text("Archived") }
+                }
+            }
+        }
+        v.p(class: "row__stars") { v =>
+            v.span(class: "num") { v => v.text(thousands(p.stars)) }
+            v.span(class: "unit") { v => v.text("stars") }
+        }
+        v.p(class: "row__share") { v =>
+            v.span(class: "vial", decorative: true) { v =>
+                v.span(class: "vial__fill") { v => v.attr("style", "height:${p.share}%") }
+            }
+            v.span(class: "num") { v => v.text("${p.share}%") }
+            v.span(class: "unit") { v => v.text("Blood") }
+        }
+    }
+}

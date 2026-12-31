@@ -1,0 +1,180 @@
+/// The search island on /projects/. It starts with the rows the server drew, then loads the whole list.
+namespace catalog
+
+const PAGE: u64 = 40u64
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Props {
+    /// The first rows, in the format of data/projects.tsv.
+    pub first: str = ""
+    pub total: u64 = 0u64
+    /// Where the whole list is.
+    pub list_url: str = ""
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct State {
+    pub all: Vec<Project> = []
+    pub filter: Filter = Filter {}
+    pub shown: u64 = PAGE
+    pub total: u64 = 0u64
+    pub list_url: str = ""
+    pub ready: bool = false
+    pub load: web.Query<u64, str> = web.Query.idle<u64, str>()
+}
+
+@derive(Eq, Show)
+pub enum Msg {
+    Search(str)
+    Kind(str)
+    Topic(str)
+    Sort(str)
+    Clear
+    More
+    Retry
+    Loaded(web.Query.Reply)
+}
+
+pub fn init(move p: Props) -> State {
+    State { all: parse(p.first), total: p.total, list_url: p.list_url.clone() }
+}
+
+priv fn fetch_all(mut s: State, mut c: web.Cmds<Msg>) {
+    let req = web.Request.get(s.list_url)
+    s.load.load(move req, mut c)
+}
+
+pub fn on_mount(mut s: State, env: web.Env, mut c: web.Cmds<Msg>) {
+    s.filter = Filter.from_query(env.query)
+    fetch_all(mut s, mut c)
+}
+
+pub fn listen(s: State, mut sub: web.Subs<Msg>) {
+    s.load.listen(mut sub) { move r => .Loaded(move r) }
+}
+
+priv fn decode(res: Result<web.Response, web.NetError>) -> Result<Vec<Project>, str> {
+    match res {
+        .Ok(reply) => {
+            if reply.status != 200u16 { return .Err("The server answered ${reply.status}.") }
+            let all = parse(reply.text())
+            if all.is_empty() { return .Err("The project list came back empty.") }
+            .Ok(move all)
+        },
+        .Err(.Offline) => .Err("You are offline."),
+        .Err(_) => .Err("The project list did not load."),
+    }
+}
+
+/// Shows the first page of the new filter and puts it in the address bar.
+priv fn refilter(mut s: State, mut c: web.Cmds<Msg>) {
+    s.shown = PAGE
+    c.navigate(address(s.filter), replace: true)
+}
+
+pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
+    match move msg {
+        .Search(q) => { s.filter.query = move q; refilter(mut s, mut c) },
+        .Kind(k) => { s.filter.kind = if s.filter.kind == k { "" } else { move k }; refilter(mut s, mut c) },
+        .Topic(t) => { s.filter.topic = move t; refilter(mut s, mut c) },
+        .Sort(o) => { s.filter.sort = move o; refilter(mut s, mut c) },
+        .Clear => { s.filter = Filter {}; refilter(mut s, mut c) },
+        .More => { s.shown += PAGE },
+        .Retry => fetch_all(mut s, mut c),
+        .Loaded(reply) => {
+            let loaded: Option<Vec<Project>> = .None
+            let handled = s.load.receive_with(reply) { r =>
+                match decode(r) {
+                    .Ok(all) => { let n = all.len(); loaded = .Some(move all); .Ok(n) },
+                    .Err(why) => .Err(move why),
+                }
+            }
+            if !handled { c.skip_draw(); return }
+            if loaded is .Some(all) {
+                s.total = all.len()
+                s.all = move all
+                s.ready = true
+            }
+        },
+    }
+}
+
+priv fn draw_kind(s: State, kind: str, name: str, mut v: web.View<Msg>) {
+    let on = s.filter.kind == kind
+    v.el("button", key: kind, class: "kind") { v =>
+        v.attr("type", "button")
+        v.aria(.Pressed(on))
+        v.on_click(.Kind(kind.clone()))
+        v.strong { v => v.text(kind) }
+        v.span { v => v.text(name) }
+    }
+}
+
+priv fn draw_controls(s: State, mut v: web.View<Msg>) {
+    v.div(class: "controls") { v =>
+        v.field("q", "Search projects", s.filter.query,
+            kind: .Search,
+            class: "search",
+            placeholder: "Name, description or topic",
+        ) { move val => .Search(move val) }
+        v.div(class: "kinds", role: "group", label: "Blood type") { v =>
+            let all = kinds()
+            for i in 0..all.len() { draw_kind(s, all[i].0, all[i].1, mut v) }
+        }
+        v.div(class: "picks") { v =>
+            v.el("select", key: "topic", label: "Topic") { v =>
+                v.value(s.filter.topic)
+                v.on(web.CHANGE) { ev => .Some(.Topic(ev.value.clone())) }
+                v.option("", "Every topic", s.filter.topic.is_empty())
+                let all = topics()
+                for i in 0..all.len() { v.option(all[i].0, all[i].1, s.filter.topic == all[i].0) }
+            }
+            v.el("select", key: "sort", label: "Order") { v =>
+                v.value(s.filter.sort)
+                v.on(web.CHANGE) { ev => .Some(.Sort(ev.value.clone())) }
+                v.option("", "Most stars", s.filter.sort.is_empty())
+                v.option("new", "Newest", s.filter.sort == "new")
+                v.option("updated", "Recently updated", s.filter.sort == "updated")
+                v.option("share", "Most Blood", s.filter.sort == "share")
+            }
+        }
+    }
+}
+
+priv fn status(s: State, hits: u64) -> str {
+    if s.load.state() is .Failed { error: why, waiting: false, .. } {
+        return "${why} Only the first ${s.all.len()} projects are here."
+    }
+    if !s.ready { return "${thousands(s.total)} projects" }
+    if hits == 1 { return "1 project" }
+    "${thousands(hits)} projects"
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    let hits = select(s.all, s.filter)
+    let shown = if hits.len() < s.shown { hits.len() } else { s.shown }
+    draw_controls(s, mut v)
+    v.p(class: "count", role: "status") { v => v.text(status(s, hits.len())) }
+    v.ul(class: "rows") { v =>
+        for i in 0..shown { draw_row(s.all[hits[i]], mut v) }
+    }
+    v.div(class: "after") { v =>
+        if s.load.state() is .Failed { waiting: false, .. } {
+            v.button("retry", "Load every project", .Retry, class: "button")
+        } else if s.ready && hits.is_empty() {
+            v.p { v => v.text("Nothing matches. Try fewer words, or clear the filters.") }
+            v.button("clear", "Clear filters", .Clear, class: "button")
+        } else if s.ready && hits.len() > shown {
+            v.button("more", "Show ${PAGE} more", .More, class: "button")
+        }
+    }
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("search", init, draw, on).on_mount(on_mount).listen(listen)
+}
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch(app(), op, h, arg, input, mut out)
+}

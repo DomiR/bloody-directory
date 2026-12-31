@@ -1,0 +1,10 @@
+/// The project list: parsing, filtering and the search island. No access to anything.
+Package {
+    name: "catalog"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["bw_call"] }
+    deps: [
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "d911f71ef4308dad524a250ea89bcdeea77603f5", path: "pkg/web" } }
+    ]
+}

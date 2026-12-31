@@ -1,0 +1,5 @@
+// bloody.directory, built with blood-web.
+Workspace {
+    toolchain: "0.0.28"
+    members: ["catalog", "site"]
+}

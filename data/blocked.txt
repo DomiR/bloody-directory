@@ -1,0 +1,5 @@
+# One repository per line: owner/name. Never listed.
+BlacKSnowDot0/bloodnet
+nearbycoder/node-pirate
+louishuyng/dotfiles
+ryanmiville/bloodtype

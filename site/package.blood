@@ -1,0 +1,13 @@
+/// Builds the static site into dist/. Reads and writes files, nothing else.
+Package {
+    name: "site"
+    entry: "site.main"
+    caps: [.Fs, .Stdio]
+    test_caps: []
+    deps: [
+        Dep { name: "catalog" }
+        Dep { name: "md", source: .Blood }
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "d911f71ef4308dad524a250ea89bcdeea77603f5", path: "pkg/web" } }
+        Dep { name: "web.build", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "d911f71ef4308dad524a250ea89bcdeea77603f5", path: "pkg/web/build" }, caps: [.Fs, .Stdio] }
+    ]
+}

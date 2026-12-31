@@ -1,0 +1,74 @@
+/// What every page shares: head, header and footer.
+namespace site
+
+/// The text a page's head needs. The head borrows from it, so keep it until the page is added.
+pub struct Meta {
+    pub title: str
+    pub about: str
+    pub canonical: str
+    pub image: str
+    pub css: str
+}
+
+pub fn meta_of(s: web.build.Site, title: str, about: str, path: str, css: str) -> Meta {
+    Meta { title: title.clone(), about: about.clone(), canonical: s.canonical(path), image: s.canonical("/og.png"), css: css.clone() }
+}
+
+pub fn head_of(m: Meta) -> web.Head from { m } {
+    web.Head {
+        title: m.title,
+        description: m.about,
+        canonical: m.canonical,
+        color_scheme: "light dark",
+        theme_color: "#c8102e",
+        styles: [m.css.clone()],
+        preload_fonts: ["/fonts/archivo.woff2"],
+        icons: web.Icons { svg: "/favicon.svg" },
+        social: web.Social {
+            card: .LargeImage,
+            site_name: "bloody.directory",
+            image: m.image.clone(),
+            image_width: 1200u32,
+            image_height: 630u32,
+            image_alt: "bloody.directory: libraries and apps written in Blood",
+        },
+    }
+}
+
+priv fn nav_link(href: str, label: str, here: str, mut v: web.View<()>) {
+    v.link(href) { v =>
+        if href == here { v.attr("aria-current", "page") }
+        v.text(label)
+    }
+}
+
+pub fn draw_header(here: str, mut v: web.View<()>) {
+    v.link("#main", class: "skip") { v => v.text("Skip to content") }
+    v.header(class: "top") { v =>
+        v.link("/", class: "brand") { v => v.text("bloody.directory") }
+        v.nav(label: "Main") { v =>
+            nav_link("/projects/", "Projects", here, mut v)
+            nav_link("/agents/", "For agents", here, mut v)
+            nav_link("/submit/", "Submit", here, mut v)
+            nav_link("https://github.com/DomiR/bloody-directory", "Source", here, mut v)
+        }
+    }
+}
+
+pub fn draw_footer(checked: str, mut v: web.View<()>) {
+    v.footer(class: "foot") { v =>
+        v.p { v =>
+            v.text("Built in Blood with ")
+            v.link("https://github.com/anomalyco/blood-web") { v => v.text("blood-web") }
+            v.text(". An independent project, not run by Anomaly.")
+        }
+        v.p { v =>
+            v.text("Checked against GitHub on ${checked}. ")
+            v.link("/all/") { v => v.text("Every project on one page") }
+            v.text(" · ")
+            v.link("/projects.tsv") { v => v.text("Raw data") }
+            v.text(" · ")
+            v.link("/llms.txt") { v => v.text("llms.txt") }
+        }
+    }
+}

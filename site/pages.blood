@@ -1,0 +1,286 @@
+/// The pages. Each one is static HTML; only /projects/ loads WebAssembly.
+namespace site
+
+pub struct Data {
+    pub all: Vec<catalog.Project>
+    /// data/projects.tsv as it is on disk.
+    pub raw: str
+    /// The day the list was checked, and how many repositories were looked at.
+    pub checked: str
+    pub candidates: u64
+}
+
+pub const PROMPT: str = "Read https://bloody.directory/llms.txt, then set up guardrails for Blood in this project."
+
+priv fn type_cell(d: Data, kind: str, name: str, about: str, mut v: web.View<()>) {
+    let n = catalog.count_kind(d.all, kind)
+    let percent = if d.all.is_empty() { 0u64 } else { n * 100 / d.all.len() }
+    v.li { v =>
+        v.link("/projects/?type=${kind}", class: "bag") { v =>
+            v.span(class: "bag__type") { v => v.text(kind) }
+            v.span(class: "bag__name") { v => v.text(name) }
+            v.span(class: "bag__about") { v => v.text(about) }
+            v.span(class: "bag__count") { v => v.text("${n}") }
+            v.span(class: "bag__tank", decorative: true) { v =>
+                v.span(class: "bag__level") { v => v.attr("style", "height:${percent}%") }
+            }
+        }
+    }
+}
+
+priv fn draw_list(all: Vec<catalog.Project>, picks: Vec<u64>, mut v: web.View<()>) {
+    v.ul(class: "rows") { v =>
+        for i in 0..picks.len() { catalog.draw_row(all[picks[i]], mut v) }
+    }
+}
+
+priv fn first(hits: Vec<u64>, n: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..hits.len() {
+        if i == n { break }
+        out.push(hits[i])
+    }
+    out
+}
+
+/// Of the 80 newest repositories, the ones with the most stars that the page doesn't show already.
+priv fn fresh(all: Vec<catalog.Project>, shown: Vec<u64>) -> Vec<u64> {
+    let newest = first(catalog.select(all, catalog.Filter { sort: "new" }), 80)
+    newest.sort()
+    let out: Vec<u64> = []
+    for i in 0..newest.len() {
+        if out.len() == 6 { break }
+        if !shown.contains(newest[i]) { out.push(newest[i]) }
+    }
+    out
+}
+
+priv fn draw_prompt(mut v: web.View<()>) {
+    v.div(class: "prompt") { v =>
+        v.code { v => v.text(PROMPT) }
+        v.el("button", class: "button") { v =>
+            v.attr("type", "button")
+            v.tap(.Copy { text: PROMPT.clone(), done: "Copied" })
+            v.text("Copy prompt")
+        }
+    }
+}
+
+priv fn draw_guides(guides: Vec<Guide>, mut v: web.View<()>) {
+    v.ol(class: "guides") { v =>
+        for i in 0..guides.len() {
+            let g = guides[i]
+            v.li { v =>
+                v.link("/agents/${g.slug}/") { v => v.text(g.title) }
+                v.p { v => v.text(g.about) }
+            }
+        }
+    }
+}
+
+pub fn add_home(mut s: web.build.Site, d: Data, guides: Vec<Guide>, css: str) {
+    let total = catalog.thousands(d.all.len())
+    let about = "${total} open source libraries, tools and apps written in the Blood programming language, checked for real Blood code."
+    let meta = meta_of(s, "bloody.directory: projects written in Blood", about, "/", css)
+    let head = head_of(meta)
+    let looked = catalog.thousands(d.candidates)
+    let stars = first(catalog.select(d.all, catalog.Filter {}), 8)
+    let new = fresh(d.all, stars)
+    let kinds = catalog.kinds()
+    s.add_page("/", head) { v =>
+        draw_header("/", mut v)
+        v.main(id: "main") { v =>
+            v.section(class: "hero") { v =>
+                v.h1 { v => v.text("Libraries and apps written in Blood") }
+                v.p(class: "lead") { v =>
+                    v.text("${total} projects. We looked at ${looked} repositories and kept the ones with real ")
+                    v.code { v => v.text(".blood") }
+                    v.text(" code.")
+                }
+                v.el("form", class: "find", role: "search") { v =>
+                    v.attr("action", "/projects/")
+                    v.attr("method", "get")
+                    v.el("input", label: "Search projects") { v =>
+                        v.attr("type", "search")
+                        v.attr("name", "q")
+                        v.attr("placeholder", "Try sqlite, terminal or game engine")
+                    }
+                    v.el("button", class: "button") { v => v.text("Search") }
+                }
+            }
+            v.section(class: "types") { v =>
+                v.h2 { v => v.text("Find your type") }
+                v.ul(class: "bags") { v =>
+                    for i in 0..kinds.len() { type_cell(d, kinds[i].0, kinds[i].1, kinds[i].2, mut v) }
+                }
+                v.p(class: "note") { v => v.text("A plus sign means the repository has a package.blood, so you can build on it.") }
+            }
+            v.section { v =>
+                v.div(class: "section-head") { v =>
+                    v.h2 { v => v.text("Most stars") }
+                    v.link("/projects/") { v => v.text("See all ${total}") }
+                }
+                draw_list(d.all, stars, mut v)
+            }
+            v.section { v =>
+                v.div(class: "section-head") { v =>
+                    v.h2 { v => v.text("New") }
+                    v.link("/projects/?sort=new") { v => v.text("See the newest") }
+                }
+                draw_list(d.all, new, mut v)
+            }
+            v.section(class: "agents") { v =>
+                v.h2 { v => v.text("Stop the bleeding") }
+                v.p(class: "lead") { v => v.text("Coding agents write Blood fast, and get it wrong fast. These guides and scripts hold them to the compiler, the tests and the limits you set.") }
+                draw_prompt(mut v)
+                draw_guides(guides, mut v)
+            }
+        }
+        draw_footer(d.checked, mut v)
+    }
+}
+
+/// The first rows of the data file, which the island starts from.
+priv fn first_lines(raw: str, n: u64) -> str {
+    let out = ""
+    let taken: u64 = 0
+    let lines = raw.lines()
+    for i in 0..lines.len() {
+        if lines[i].is_empty() || lines[i].starts_with("#") { continue }
+        if taken == n { break }
+        out.push(lines[i])
+        out.push("\n")
+        taken += 1
+    }
+    out
+}
+
+pub fn add_projects(mut s: web.build.Site, d: Data, css: str, wasm_url: str, list_url: str) {
+    let total = catalog.thousands(d.all.len())
+    let about = "Search ${total} projects written in Blood by name, type and topic."
+    let meta = meta_of(s, "Projects | bloody.directory", about, "/projects/", css)
+    let head = head_of(meta)
+    let props = catalog.Props { first: first_lines(d.raw, 40), total: d.all.len(), list_url: list_url.clone() }
+    s.add_page("/projects", head) { v =>
+        draw_header("/projects/", mut v)
+        v.main(id: "main") { v =>
+            v.h1(class: "small") { v => v.text("Projects") }
+            v.mount(catalog.app().with(props.clone()), src: wasm_url, build_id: "1", boot: .Eager, class: "island")
+            v.el("noscript") { v =>
+                v.p { v =>
+                    v.text("Search needs JavaScript. ")
+                    v.link("/all/") { v => v.text("Every project is on one page here.") }
+                }
+            }
+        }
+        draw_footer(d.checked, mut v)
+    }
+}
+
+pub fn add_all(mut s: web.build.Site, d: Data, css: str) {
+    let about = "Every project in the directory on one page, without JavaScript."
+    let meta = meta_of(s, "Every project | bloody.directory", about, "/all/", css)
+    let head = head_of(meta)
+    let kinds = catalog.kinds()
+    s.add_page("/all", head) { v =>
+        draw_header("/all/", mut v)
+        v.main(id: "main") { v =>
+            v.h1(class: "small") { v => v.text("Every project") }
+            v.p(class: "lead") { v => v.text("One long page, no JavaScript. Sorted by stars within each type.") }
+            for i in 0..kinds.len() {
+                let hits = catalog.select(d.all, catalog.Filter { kind: kinds[i].0.clone() })
+                v.section { v =>
+                    v.h2 { v => v.text("${kinds[i].0}: ${kinds[i].1}") }
+                    draw_list(d.all, hits, mut v)
+                }
+            }
+        }
+        draw_footer(d.checked, mut v)
+    }
+}
+
+pub fn add_agents(mut s: web.build.Site, d: Data, guides: Vec<Guide>, css: str) {
+    let about = "Guides and guardrails for coding agents that write Blood."
+    let meta = meta_of(s, "For agents | bloody.directory", about, "/agents/", css)
+    let head = head_of(meta)
+    s.add_page("/agents", head) { v =>
+        draw_header("/agents/", mut v)
+        v.main(id: "main") { v =>
+            v.section(class: "agents") { v =>
+                v.h1 { v => v.text("Stop the bleeding") }
+                v.p(class: "lead") { v => v.text("Guardrails for coding agents that write Blood. Give your agent this prompt, or read the guides yourself.") }
+                draw_prompt(mut v)
+                draw_guides(guides, mut v)
+            }
+            v.section(class: "files") { v =>
+                v.h2 { v => v.text("Files to copy") }
+                v.dl { v =>
+                    file_entry("AGENTS.md", "House rules: learn the language, work in small steps, ask before widening access.", mut v)
+                    file_entry("gate.sh", "Passes when the project type-checks, lints clean and every test passes.", mut v)
+                    file_entry("fence.sh", "Stops a commit that adds access or weakens a check until a person has read it.", mut v)
+                    file_entry("blood.yml", "Runs the gate in GitHub Actions with your pinned compiler.", mut v)
+                }
+                v.p(class: "note") { v => v.text("We ran every script and example here with Blood 0.0.28.") }
+            }
+        }
+        draw_footer(d.checked, mut v)
+    }
+}
+
+priv fn file_entry(name: str, about: str, mut v: web.View<()>) {
+    v.div { v =>
+        v.dt { v => v.link("/agents/${name}") { v => v.text(name) } }
+        v.dd { v => v.text(about) }
+    }
+}
+
+pub fn add_guide(mut s: web.build.Site, d: Data, g: Guide, css: str) {
+    let path = "/agents/${g.slug}/"
+    let meta = meta_of(s, "${g.title} | bloody.directory", g.about, path, css)
+    let head = head_of(meta)
+    s.add_page(path, head) { v =>
+        draw_header("/agents/", mut v)
+        v.main(id: "main") { v =>
+            v.p(class: "crumb") { v =>
+                v.link("/agents/") { v => v.text("For agents") }
+                v.text(" · ")
+                v.link("/agents/${g.slug}.md") { v => v.text("Markdown") }
+            }
+            v.el("article", class: "prose") { v => v.html(web.Html.trusted(g.html)) }
+        }
+        draw_footer(d.checked, mut v)
+    }
+}
+
+pub fn add_submit(mut s: web.build.Site, d: Data, css: str, html: str) {
+    let about = "How to add or correct a project written in Blood."
+    let meta = meta_of(s, "Submit a project | bloody.directory", about, "/submit/", css)
+    let head = head_of(meta)
+    s.add_page("/submit", head) { v =>
+        draw_header("/submit/", mut v)
+        v.main(id: "main") { v =>
+            v.el("article", class: "prose") { v => v.html(web.Html.trusted(html)) }
+        }
+        draw_footer(d.checked, mut v)
+    }
+}
+
+pub fn add_not_found(mut s: web.build.Site, d: Data, css: str) {
+    let meta = meta_of(s, "Page not found | bloody.directory", "This page does not exist.", "/404.html", css)
+    let head = head_of(meta)
+    head.noindex = true
+    s.add_page("/404.html", head) { v =>
+        draw_header("", mut v)
+        v.main(id: "main") { v =>
+            v.section(class: "hero") { v =>
+                v.h1 { v => v.text("No blood here") }
+                v.p(class: "lead") { v =>
+                    v.text("This page doesn't exist. ")
+                    v.link("/projects/") { v => v.text("Search the projects") }
+                    v.text(" instead.")
+                }
+            }
+        }
+        draw_footer(d.checked, mut v)
+    }
+}

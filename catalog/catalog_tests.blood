@@ -1,0 +1,49 @@
+namespace catalog
+
+priv fn sample() -> Vec<Project> {
+    parse("#2026-12-31\t3\nann/ui-kit\t30682\t96\tO\tui\t1\t0\tMIT\t2026-12-30\t2026-12-22\tButtons and sliders\nbob/game\t12\t40\tA\tgame\t0\t1\t\t2026-12-31\t2026-12-24\tA <b>small</b> game\nbroken line\n")
+}
+
+test "parse skips comments and broken lines" {
+    let all = sample()
+    assert all.len() == 2
+    assert all[0].repo == "ann/ui-kit" && all[0].stars == 30682 && all[0].package
+    assert all[1].archived && all[1].license.is_empty() && !all[1].package
+}
+
+test "every search word has to match, in any case" {
+    let all = sample()
+    assert select(all, Filter { query: "BUTTONS ann" }) == [0u64]
+    assert select(all, Filter { query: "buttons bob" }).is_empty()
+    assert select(all, Filter { kind: "A" }) == [1u64]
+    assert select(all, Filter { topic: "ui", kind: "A" }).is_empty()
+}
+
+test "order by date puts the newest first" {
+    let all = sample()
+    assert select(all, Filter {}) == [0u64, 1u64]
+    assert select(all, Filter { sort: "new" }) == [1u64, 0u64]
+}
+
+test "a filter survives the trip through the address bar" {
+    let f = Filter { query: "tls & http", kind: "AB", topic: "web", sort: "new" }
+    let url = address(f)
+    let mark = url.find("?") ?? 0u64
+    assert Filter.from_query(url[mark..url.len()]) == f
+    assert address(Filter {}) == "/projects/"
+}
+
+test "unknown filters in the address are ignored" {
+    assert Filter.from_query("?type=Z&topic=nope&sort=bad") == Filter {}
+}
+
+test "large numbers get commas" {
+    assert thousands(0) == "0" && thousands(999) == "999"
+    assert thousands(1000) == "1,000" && thousands(1234567) == "1,234,567"
+}
+
+test "a description is text, never markup" {
+    let all = sample()
+    let html = web.render_html { v => draw_row(all[1], mut v) }
+    assert !html.contains("<b>") && html.contains("&lt;b&gt;")
+}

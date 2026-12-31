@@ -1,0 +1,2 @@
+#!/bin/sh
+sh guardrails/fence.sh && sh guardrails/gate.sh

@@ -1,0 +1,172 @@
+/// The project list: reading data/projects.tsv, labels, and filtering. Shared by the site build and the island.
+namespace catalog
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Project {
+    pub repo: str = ""
+    pub stars: u64 = 0u64
+    /// Percent of the repository's code bytes that are .blood files.
+    pub share: u64 = 0u64
+    /// Blood type: "A", "B", "AB" or "O".
+    pub kind: str = ""
+    pub topic: str = ""
+    /// Has a package.blood, so other projects can depend on it.
+    pub package: bool = false
+    pub archived: bool = false
+    pub license: str = ""
+    pub pushed: str = ""
+    pub created: str = ""
+    pub about: str = ""
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Filter {
+    pub query: str = ""
+    pub kind: str = ""
+    pub topic: str = ""
+    pub sort: str = ""
+}
+
+/// Every blood type with its name and what belongs in it.
+pub fn kinds() -> Vec<(str, str, str)> {
+    [
+        ("A", "Apps", "Programs you install and run."),
+        ("B", "Build tools", "Tools for making software."),
+        ("AB", "Agents", "Coding agents, and tools made for them."),
+        ("O", "Libraries", "Universal donors. Packages, engines and things to learn from."),
+    ]
+}
+
+pub fn topics() -> Vec<(str, str)> {
+    [
+        ("ai", "Agents"), ("app", "Desktop apps"), ("data", "Data"), ("dev", "Dev tools"),
+        ("game", "Games"), ("gfx", "Graphics"), ("lang", "Languages"), ("learn", "Learning"),
+        ("media", "Audio and video"), ("ml", "Machine learning"), ("net", "Networking"), ("sec", "Security"),
+        ("sys", "System"), ("term", "Terminal"), ("text", "Text and documents"), ("ui", "Interfaces"), ("web", "Web"),
+    ]
+}
+
+pub fn topic_name(key: str) -> str {
+    let all = topics()
+    for i in 0..all.len() {
+        if all[i].0 == key { return all[i].1.clone() }
+    }
+    key.clone()
+}
+
+/// One project per line, tab separated. Lines that start with # and incomplete lines are skipped.
+pub fn parse(tsv: str) -> Vec<Project> {
+    let out: Vec<Project> = []
+    let lines = tsv.lines()
+    for i in 0..lines.len() {
+        let line = lines[i]
+        if line.is_empty() || line.starts_with("#") { continue }
+        let f = line.split("\t")
+        if f.len() < 11 { continue }
+        out.push(Project {
+            repo: f[0].clone(),
+            stars: std.num.parse_u64(f[1]) ?? 0u64,
+            share: std.num.parse_u64(f[2]) ?? 0u64,
+            kind: f[3].clone(),
+            topic: f[4].clone(),
+            package: f[5] == "1",
+            archived: f[6] == "1",
+            license: f[7].clone(),
+            pushed: f[8].clone(),
+            created: f[9].clone(),
+            about: f[10].clone(),
+        })
+    }
+    out
+}
+
+priv fn haystack(p: Project) -> str {
+    std.text.ascii_lower_str("${p.repo} ${p.about} ${topic_name(p.topic)}")
+}
+
+priv fn matches(p: Project, f: Filter, words: Vec<str>) -> bool {
+    if !f.kind.is_empty() && p.kind != f.kind { return false }
+    if !f.topic.is_empty() && p.topic != f.topic { return false }
+    if words.is_empty() { return true }
+    let hay = haystack(p)
+    for i in 0..words.len() {
+        if !words[i].is_empty() && !hay.contains(words[i]) { return false }
+    }
+    true
+}
+
+priv fn newest_first(a: str, b: str) -> std.Ordering {
+    if a > b { .Less } else if a < b { .Greater } else { .Equal }
+}
+
+/// Indexes of the projects that match, in the chosen order. `all` is sorted by stars already.
+pub fn select(all: Vec<Project>, f: Filter) -> Vec<u64> {
+    let words = std.text.ascii_lower_str(f.query).split(" ")
+    let hits: Vec<u64> = []
+    for i in 0..all.len() {
+        if matches(all[i], f, words) { hits.push(i) }
+    }
+    if f.sort == "updated" {
+        hits.sort_by { a, b => newest_first(all[a].pushed, all[b].pushed) }
+    } else if f.sort == "new" {
+        hits.sort_by { a, b => newest_first(all[a].created, all[b].created) }
+    } else if f.sort == "share" {
+        hits.sort_by { a, b => if all[a].share > all[b].share { .Less } else if all[a].share < all[b].share { .Greater } else { .Equal } }
+    }
+    hits
+}
+
+pub fn count_kind(all: Vec<Project>, kind: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..all.len() {
+        if all[i].kind == kind { n += 1 }
+    }
+    n
+}
+
+/// 30682 becomes 30,682.
+pub fn thousands(n: u64) -> str {
+    let digits = "${n}"
+    let out = ""
+    for i in 0..digits.len() {
+        if i > 0 && (digits.len() - i) % 3 == 0 { out.push(",") }
+        out.push(digits[i..i + 1])
+    }
+    out
+}
+
+priv fn add_param(mut q: str, name: str, value: str) {
+    if value.is_empty() { return }
+    q.push(if q.is_empty() { "?" } else { "&" })
+    std.url.push_query(mut q, name, value)
+}
+
+/// The address that shows this filter, so a search can be shared.
+pub fn address(f: Filter) -> str {
+    let q = ""
+    add_param(mut q, "q", f.query.trim())
+    add_param(mut q, "type", f.kind)
+    add_param(mut q, "topic", f.topic)
+    add_param(mut q, "sort", f.sort)
+    "/projects/${q}"
+}
+
+priv fn param(query: str, name: str) -> str {
+    let q = if query.starts_with("?") { query.clone() } else { "?${query}" }
+    web.query(q, name) ?? ""
+}
+
+/// The filter in a page address. Unknown types, topics and orders are ignored.
+pub fn Filter.from_query(query: str) -> Filter {
+    let kind = param(query, "type")
+    let topic = param(query, "topic")
+    let sort = param(query, "sort")
+    let known_kind = kind == "A" || kind == "B" || kind == "AB" || kind == "O"
+    let known_sort = sort == "updated" || sort == "new" || sort == "share"
+    Filter {
+        query: param(query, "q"),
+        kind: if known_kind { kind } else { "" },
+        topic: if topic_name(topic) != topic { topic } else { "" },
+        sort: if known_sort { sort } else { "" },
+    }
+}
