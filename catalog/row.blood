@@ -50,6 +50,18 @@ pub fn draw_row<M>(p: Project, mut v: web.View<M>) {
                 }
             }
         }
+        if !p.logo.is_empty() {
+            v.span(class: "was") { v =>
+                v.el("img") { v =>
+                    v.attr("src", "/logos/${p.logo}.svg")
+                    v.attr("alt", "Blood's answer to ${p.original}")
+                    v.attr("title", "Blood's answer to ${p.original}")
+                    v.attr("width", "26")
+                    v.attr("height", "26")
+                    v.attr("loading", "lazy")
+                }
+            }
+        }
         v.p(class: "row__stars") { v =>
             v.span(class: "num") { v => v.text(thousands(p.stars)) }
             v.span(class: "unit") { v => v.text("stars") }

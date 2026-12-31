@@ -1,6 +1,9 @@
 // Refreshes data/projects.tsv from GitHub. Needs bun and a signed-in gh.
-//   bun scripts/refresh.mjs
-// 1. Collect candidate repositories: community lists, GitHub search, data/submitted.txt.
+//   bun scripts/refresh.mjs             everything, about 20 minutes
+//   bun scripts/refresh.mjs --quick     without code search
+//   bun scripts/refresh.mjs --relabel   offline: only applies data/types.tsv and data/rewrites.tsv to the current list
+// 1. Collect candidate repositories: community lists, GitHub repository and code search,
+//    data/found.txt (seen on X and elsewhere) and data/submitted.txt. Code search takes about 15 minutes.
 // 2. Ask GitHub for the facts about each one.
 // 3. Measure how much of the code is Blood. GitHub's language bar does not know .blood yet.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -12,7 +15,13 @@ const LISTS = [
   'build-on-blood/awesome-blood', 'devswha/awesome-blood', 'usamaejaz/awesome-blood',
   'ibraschwan/awesome-blood', 'Ucok23/awesome-blood', 'govard108/awesome-blood',
 ];
-const SEARCHES = ['topic:blood-lang', 'topic:bloodlang', 'topic:blood-language', '"written in Blood"', '"Blood programming language"', 'blood-lang in:name,description'];
+const SEARCHES = ['topic:blood-lang', 'topic:bloodlang', 'topic:blood-language', 'topic:blood', '"written in Blood"', '"in Blood"', '"for Blood"', '"Blood programming language"',
+  'blood-lang in:name,description', 'blood in:name', '"package.blood" in:readme', '"blood build" in:readme', '"blood-lang.org" in:readme', '"anomalyco/blood" in:readme'];
+// Files that only Blood projects have. GitHub returns at most 1,000 files per search, so the common one is split by file size.
+const CODE_SEARCHES = [
+  ...['<120', '120..160', '161..200', '201..260', '261..350', '351..500', '501..900', '>900'].map(size => `filename:package.blood toolchain size:${size}`),
+  'filename:workspace.blood toolchain', 'filename:package.lock LockedDep blake3', 'filename:AGENTS.md "blood guide"', '"blood-lang.org/install.sh"',
+];
 const CODE = new Set('blood c h cc cpp cxx hpp m mm rs go zig swift kt java ts tsx js jsx mjs cjs py rb lua cs php sh ps1 metal wgsl glsl hlsl cu cuda sml ml hs ex exs html css scss vue svelte astro dart nix asm s'.split(' '));
 const SKIP = /(^|\/)(node_modules|vendor|vendored|third_party|third-party|dist|build|target|\.blood|generated|fixtures|testdata|assets|public)(\/|$)|\.min\.(js|css)$|(^|\/)package\.lock$/i;
 
@@ -28,20 +37,51 @@ async function pool(items, size, fn) {
 }
 const lines = async path => (await readFile(path, 'utf8').catch(() => '')).split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
 
+// repository -> [logo, name of the original]
+const rewrites = new Map((await lines('data/rewrites.tsv')).map(l => { const [repo, logo, name] = l.split('\t'); return [repo.toLowerCase(), [logo, name]]; }));
+if (process.argv.includes('--relabel')) {
+  const labels = new Map((await lines('data/types.tsv')).map(l => { const [repo, ...rest] = l.split('\t'); return [repo.toLowerCase(), rest]; }));
+  const text = await readFile('data/projects.tsv', 'utf8');
+  await writeFile('data/projects.tsv', text.split('\n').map(line => {
+    if (!line || line.startsWith('#')) return line;
+    const f = line.split('\t').slice(0, 11);
+    const key = f[0].toLowerCase();
+    if (labels.has(key)) [f[3], f[4]] = labels.get(key);
+    return [...f, ...(rewrites.get(key) ?? ['', ''])].join('\t');
+  }).join('\n'));
+  process.exit(0);
+}
+
 const found = new Map();
 const add = name => { const n = name.replace(/\.git$/, '').replace(/[.]+$/, ''); if (/^[\w.-]+\/[\w.-]+$/.test(n)) found.set(n.toLowerCase(), n); };
 const submitted = new Set((await lines('data/submitted.txt')).map(s => { const n = s.replace(/^https:\/\/github\.com\//, ''); add(n); return n.toLowerCase(); }));
+for (const name of await lines('data/found.txt')) add(name);
+// Keep looking at everything we listed before, also when a search misses it this time.
+for (const row of [...await lines('data/projects.tsv'), ...await lines('data/types.tsv')]) add(row.split('\t')[0]);
 const blocked = new Set((await lines('data/blocked.txt')).map(s => s.split(/\s/)[0].toLowerCase()));
 
 await pool(LISTS, 5, async repo => {
   const { out } = await gh(['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repo}/readme`]);
   for (const m of out.matchAll(/github\.com\/([\w.-]+\/[\w.-]+)/g)) if (!/^(topics|search|orgs|sponsors|features|marketplace|apps)\//.test(m[1])) add(m[1]);
 });
-for (const q of SEARCHES) for (let page = 1; page <= 4; page++) {
-  const { code, out } = await gh(['api', '-X', 'GET', 'search/repositories', '-f', `q=${q} pushed:>2026-11-01`, '-f', 'sort=stars', '-f', 'per_page=100', '-f', `page=${page}`, '--jq', '.items[].full_name']);
+for (const q of SEARCHES) for (let page = 1; page <= 10; page++) {
+  const { code, out } = await gh(['api', '-X', 'GET', 'search/repositories', '-f', `q=${q} stars:>=${MIN_STARS} pushed:>2026-11-01`, '-f', 'sort=stars', '-f', 'per_page=100', '-f', `page=${page}`, '--jq', '.items[].full_name']);
   const names = code === 0 ? out.trim().split('\n').filter(Boolean) : [];
   names.forEach(add);
   await sleep(2200);
+  if (names.length < 100) break;
+}
+console.log(`${found.size} candidates before code search`);
+for (const q of process.argv.includes('--quick') ? [] : CODE_SEARCHES) for (let page = 1, tries = 0; page <= 10; page++) {
+  const { code, out, err } = await gh(['api', '-X', 'GET', 'search/code', '-f', `q=${q}`, '-f', 'per_page=100', '-f', `page=${page}`, '--jq', '.items[].repository.full_name']);
+  await sleep(6500);
+  if (code !== 0) {
+    if (/rate limit|403|429/i.test(err) && tries++ < 3) { await sleep(60000); page--; continue; }
+    console.warn(`code search stopped at page ${page} of ${q}: ${err.trim().slice(0, 120)}`);
+    break;
+  }
+  const names = out.trim().split('\n').filter(Boolean);
+  names.forEach(add);
   if (names.length < 100) break;
 }
 console.log(`${found.size} candidates`);
@@ -117,7 +157,7 @@ const typeOf = p => {
 const clean = s => s.replace(/[\t\r\n]+/g, ' ').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
 const rows = projects.map(p => {
   const [type, topic] = typeOf(p);
-  return [p.repo, p.stars, p.share, type, topic, p.package ? 1 : 0, p.archived ? 1 : 0, p.license === 'NOASSERTION' ? '' : p.license, p.pushed, p.created, clean(p.description)].join('\t');
+  return [p.repo, p.stars, p.share, type, topic, p.package ? 1 : 0, p.archived ? 1 : 0, p.license === 'NOASSERTION' ? '' : p.license, p.pushed, p.created, clean(p.description), ...(rewrites.get(p.repo.toLowerCase()) ?? ['', ''])].join('\t');
 });
 await mkdir('data', { recursive: true });
 await writeFile('data/projects.tsv', `#${new Date().toISOString().slice(0, 10)}\t${names.length}\n${rows.join('\n')}\n`);

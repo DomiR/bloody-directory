@@ -8,6 +8,8 @@ This is an independent project. Anomaly doesn't run it.
 
 - Add `owner/name` to `data/submitted.txt` to list a project with fewer than 3 stars.
 - Change its line in `data/types.tsv` to fix the type or topic.
+- Add it to `data/rewrites.tsv` if it rebuilds a known product. The site then shows that product's logo, bleeding.
+- Add repositories you saw somewhere to `data/found.txt`. The next refresh checks them.
 
 The full rules are on the [submit page](content/submit.md). Listed projects are not reviewed for safety.
 
@@ -43,4 +45,4 @@ The script needs [bun](https://bun.sh) and a signed-in `gh`. It collects candida
 
 ## License
 
-The code is MIT. The Archivo font is under the [SIL Open Font License](site/public/fonts/archivo-OFL.txt). Project names and descriptions belong to their owners.
+The code is MIT. The Archivo font is under the [SIL Open Font License](site/public/fonts/archivo-OFL.txt). The logos come from [Simple Icons](https://simpleicons.org) (CC0) and stay trademarks of their owners. Project names and descriptions belong to their owners.

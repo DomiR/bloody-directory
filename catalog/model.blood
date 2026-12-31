@@ -17,6 +17,9 @@ pub struct Project {
     pub pushed: str = ""
     pub created: str = ""
     pub about: str = ""
+    /// What this project rebuilds: a file name in /logos and the product's name. Empty for most.
+    pub logo: str = ""
+    pub original: str = ""
 }
 
 @derive(Eq, Show, Default, web.Wire)
@@ -75,13 +78,15 @@ pub fn parse(tsv: str) -> Vec<Project> {
             pushed: f[8].clone(),
             created: f[9].clone(),
             about: f[10].clone(),
+            logo: if f.len() > 12 { f[11].clone() } else { "" },
+            original: if f.len() > 12 { f[12].clone() } else { "" },
         })
     }
     out
 }
 
 priv fn haystack(p: Project) -> str {
-    std.text.ascii_lower_str("${p.repo} ${p.about} ${topic_name(p.topic)}")
+    std.text.ascii_lower_str("${p.repo} ${p.about} ${topic_name(p.topic)} ${p.original}")
 }
 
 priv fn matches(p: Project, f: Filter, words: Vec<str>) -> bool {

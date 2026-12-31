@@ -37,6 +37,16 @@ test "unknown filters in the address are ignored" {
     assert Filter.from_query("?type=Z&topic=nope&sort=bad") == Filter {}
 }
 
+test "a rewrite shows the original's logo and is found by its name" {
+    let all = parse("ann/tunes\t9\t80\tA\tmedia\t1\t0\tMIT\t2026-12-30\t2026-12-22\tA player\tspotify\tSpotify\n")
+    let html = web.render_html { v => draw_row(all[0], mut v) }
+    assert html.contains("/logos/spotify.svg") && html.contains("Spotify")
+    assert select(all, Filter { query: "spotify" }) == [0u64]
+    let plain = sample()
+    let other = web.render_html { v => draw_row(plain[0], mut v) }
+    assert !other.contains("/logos/")
+}
+
 test "large numbers get commas" {
     assert thousands(0) == "0" && thousands(999) == "999"
     assert thousands(1000) == "1,000" && thousands(1234567) == "1,234,567"

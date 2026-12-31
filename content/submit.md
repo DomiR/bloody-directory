@@ -24,6 +24,10 @@ Change the project's line in [data/types.tsv](https://github.com/DomiR/bloody-di
 
 The name and description come from GitHub. Change them there.
 
+## Fix a bleeding logo
+
+A logo next to a project shows the product it rebuilds. Add or correct the line in [data/rewrites.tsv](https://github.com/DomiR/bloody-directory/edit/main/data/rewrites.tsv). Only list real rebuilds, ports and replacements. The logos belong to their owners, who have nothing to do with these projects or this site.
+
 ## Report or remove a project
 
 [Open an issue](https://github.com/DomiR/bloody-directory/issues/new) with the reason. We remove malware, spam and projects whose owner asks us to.

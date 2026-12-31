@@ -1,0 +1,4 @@
+# One repository per line: owner/name. Seen on X or elsewhere. The usual rules decide if it is listed.
+ismaelosuna7824/sanguina
+qnoox/bloodkv
+raihankhan-rk/bloodwright

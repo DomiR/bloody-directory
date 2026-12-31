@@ -1,0 +1,63 @@
+# repository, logo (a file name in site/public/logos), the original's name. Tab separated.
+# Only for projects that rebuild, port or replace that one product. Libraries that talk to it don't count.
+Dafenxz0/blooddesk	rustdesk	RustDesk
+anomalyco/switchblade	raycast	Raycast
+s-kris/transfuse	postman	Postman
+awesamarth/bloodify	spotify	Spotify
+gusquadri/bloodym	youtubemusic	YouTube Music
+alecharmon/smear	ffmpeg	FFmpeg
+yvescomputer/v8-blood	v8	V8
+orhun/batatui	ratatui	Ratatui
+facuuurz/Bloodcast	raycast	Raycast
+thetylerreiff/Bloodcast	raycast	Raycast
+DevModee/BloodVault	obsidian	Obsidian
+ahmed-dev25/bloodnote	obsidian	Obsidian
+TPAteeq/bloodstone	obsidian	Obsidian
+sohaibt/bloodglass	obsidian	Obsidian
+sakib3201/bloodsidian	obsidian	Obsidian
+didntchooseaname/focus	obsidian	Obsidian
+BackplaneWorks/Backplane-eCAD	kicad	KiCad
+arhen/pi-blood	pi	Pi
+sxnzs/bloodborne	pi	Pi
+YAN-XBT/bloodtrail	ccleaner	CCleaner
+KartikLabhshetwar/hemo	ngrok	ngrok
+nicosuave/iceblood	duckdb	DuckDB
+smolcars/bloody-tsc	typescript	TypeScript
+pc-style/tsb	typescript	TypeScript
+simon-marcus/ts-blood	typescript	TypeScript
+sergiotapia/vrakhir	yoast	Yoast
+codejunkie99/blender-blood	blender	Blender
+oieduardorabelo/bloodgraph	langgraph	LangGraph
+peterpme/blood-messages	imessage	iMessage
+pnocera/nats-blood	natsdotio	NATS
+TwistingTwists/beam-blood	erlang	Erlang
+cortesi/blu	luau	Luau
+oplusplus/oplusplus	lua	Lua
+DanielOu1208/ocb	opencode	OpenCode
+tryalan-ai/bpip	pypi	pip
+wired-layer-co-labs/uv-blood	uv	uv
+arxhr007/blood-bank	gnu	GNU coreutils
+sdairs/bloodhouse	clickhouse	ClickHouse
+SnaetWarre/Pulse	redis	Redis
+qnoox/bloodkv	redis	Redis
+artisan-build/php-blood	php	PHP
+binoverfl0w/bludcord	discord	Discord
+ThreeNativeHQ/threeblood	threedotjs	Three.js
+0xHayd3n/threert	threedotjs	Three.js
+rvcas/spatter	drizzle	Drizzle
+bloodgres/bloodgres	postgresql	PostgreSQL
+davedbase/plasma	solid	Solid
+rubys/blood-red	rubyonrails	Ruby on Rails
+guychai/bode	nodedotjs	Node.js
+spiritledsoftware/aorta	nodedotjs	Node.js
+natevick/bramley	applemusic	Apple Music
+Grandbusta/gush	npm	npm
+jlucaso1/whatsvein	whatsapp	WhatsApp
+hex248/BloodFin	jellyfin	Jellyfin
+lucasmarujo/blooder	docker	Docker Desktop
+niklasfp/bloodpad	notepadplusplus	Notepad++
+RazoBeckett/bloodwarden	bitwarden	Bitwarden
+sickerine/sic	meilisearch	Meilisearch
+decocereus/blood-icons	lucide	Lucide
+wlkr-si/bgit	git	Git
+khalilelghoul01/vein-engine	unity	Unity
