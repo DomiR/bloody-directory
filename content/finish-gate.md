@@ -20,7 +20,7 @@ You need all three commands:
 
 - `blood test` only checks the code its tests reach. It can pass while `main` doesn't compile.
 - `blood check` covers the rest, including types, ownership and capabilities.
-- `blood lint` finds unsound and dead code. It exits with 1 on a warning and 0 on advice.
+- `blood lint` finds risky patterns that compile. It exits with 1 on a warning and 0 on advice. Run `blood lint --dead` now and then to find unused code.
 
 Treat every exit code except 0 as a failure. A failed test exits with 1. A test that can't run, for example because it went over its memory budget, exits with 2.
 
