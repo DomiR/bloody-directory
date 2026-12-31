@@ -20,7 +20,7 @@ blood pkg add csv
 blood pkg add github:owner/repo@FULL_COMMIT_SHA --name NAME --dry-run
 ```
 
-The first line adds one of Blood's own packages, at the version that matches your compiler. For anyone else's code, use the full commit SHA, because a tag can move. `package.lock` records the commit and a hash of the contents. Commit that file.
+The first line adds one of Blood's own packages, at the version that matches your compiler. For anyone else's code, use the full commit SHA, because a tag can move. `NAME` is the name in that project's `package.blood`. `package.lock` records the commit and a hash of the contents. Commit that file.
 
 ## Let the refusal do its job
 
