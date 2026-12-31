@@ -25,6 +25,12 @@ test "order by date puts the newest first" {
     assert select(all, Filter { sort: "new" }) == [1u64, 0u64]
 }
 
+test "order by name ignores the owner and the case" {
+    let all = parse("zed/apple\t9\t80\tA\tapp\t1\t0\tMIT\t2026-12-30\t2026-12-22\t\nann/Zebra\t8\t80\tA\tapp\t1\t0\tMIT\t2026-12-30\t2026-12-22\t\nbob/Bloody\t7\t80\tA\tapp\t1\t0\tMIT\t2026-12-30\t2026-12-22\t\n")
+    assert select(all, Filter { sort: "name" }) == [0u64, 2u64, 1u64]
+    assert Filter.from_query("?sort=name").sort == "name"
+}
+
 test "a filter survives the trip through the address bar" {
     let f = Filter { query: "tls & http", kind: "AB", topic: "web", sort: "new" }
     let url = address(f)

@@ -133,6 +133,7 @@ priv fn draw_controls(s: State, mut v: web.View<Msg>) {
                 v.value(s.filter.sort)
                 v.on(web.CHANGE) { ev => .Some(.Sort(ev.value.clone())) }
                 v.option("", "Most stars", s.filter.sort.is_empty())
+                v.option("name", "Name, A to Z", s.filter.sort == "name")
                 v.option("new", "Newest", s.filter.sort == "new")
                 v.option("updated", "Recently updated", s.filter.sort == "updated")
                 v.option("share", "Most Blood", s.filter.sort == "share")

@@ -104,6 +104,15 @@ priv fn newest_first(a: str, b: str) -> std.Ordering {
     if a > b { .Less } else if a < b { .Greater } else { .Equal }
 }
 
+/// "bloody" for "domir/Bloody": projects are ordered by their own name, not by who made them.
+priv fn name_key(p: Project) -> str {
+    std.text.ascii_lower_str(name_part(p.repo))
+}
+
+priv fn by_name(a: str, b: str) -> std.Ordering {
+    if a < b { .Less } else if a > b { .Greater } else { .Equal }
+}
+
 /// Indexes of the projects that match, in the chosen order. `all` is sorted by stars already.
 pub fn select(all: Vec<Project>, f: Filter) -> Vec<u64> {
     let words = std.text.ascii_lower_str(f.query).split(" ")
@@ -115,6 +124,8 @@ pub fn select(all: Vec<Project>, f: Filter) -> Vec<u64> {
         hits.sort_by { a, b => newest_first(all[a].pushed, all[b].pushed) }
     } else if f.sort == "new" {
         hits.sort_by { a, b => newest_first(all[a].created, all[b].created) }
+    } else if f.sort == "name" {
+        hits.sort_by { a, b => by_name(name_key(all[a]), name_key(all[b])) }
     } else if f.sort == "share" {
         hits.sort_by { a, b => if all[a].share > all[b].share { .Less } else if all[a].share < all[b].share { .Greater } else { .Equal } }
     }
@@ -167,7 +178,7 @@ pub fn Filter.from_query(query: str) -> Filter {
     let topic = param(query, "topic")
     let sort = param(query, "sort")
     let known_kind = kind == "A" || kind == "B" || kind == "AB" || kind == "O"
-    let known_sort = sort == "updated" || sort == "new" || sort == "share"
+    let known_sort = sort == "updated" || sort == "new" || sort == "share" || sort == "name"
     Filter {
         query: param(query, "q"),
         kind: if known_kind { kind } else { "" },

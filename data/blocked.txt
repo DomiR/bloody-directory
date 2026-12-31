@@ -3,3 +3,4 @@ BlacKSnowDot0/bloodnet
 nearbycoder/node-pirate
 louishuyng/dotfiles
 ryanmiville/bloodtype
+jefftriplett/dotfiles

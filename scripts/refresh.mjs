@@ -1,7 +1,7 @@
 // Refreshes data/projects.tsv from GitHub. Needs bun and a signed-in gh.
 //   bun scripts/refresh.mjs             everything, about 20 minutes
 //   bun scripts/refresh.mjs --quick     without code search
-//   bun scripts/refresh.mjs --relabel   offline: only applies data/types.tsv and data/rewrites.tsv to the current list
+//   bun scripts/refresh.mjs --relabel   offline: only applies types.tsv, rewrites.tsv and blocked.txt to the current list
 // 1. Collect candidate repositories: community lists, GitHub repository and code search,
 //    data/found.txt (seen on X and elsewhere) and data/submitted.txt. Code search takes about 15 minutes.
 // 2. Ask GitHub for the facts about each one.
@@ -37,18 +37,22 @@ async function pool(items, size, fn) {
 }
 const lines = async path => (await readFile(path, 'utf8').catch(() => '')).split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
 
+// Equal stars: by the project's own name, not by its owner.
+const byName = (a, b) => a.split('/')[1].localeCompare(b.split('/')[1], 'en', { sensitivity: 'base' }) || a.localeCompare(b);
 // repository -> [logo, name of the original]
 const rewrites = new Map((await lines('data/rewrites.tsv')).map(l => { const [repo, logo, name] = l.split('\t'); return [repo.toLowerCase(), [logo, name]]; }));
 if (process.argv.includes('--relabel')) {
   const labels = new Map((await lines('data/types.tsv')).map(l => { const [repo, ...rest] = l.split('\t'); return [repo.toLowerCase(), rest]; }));
+  const blockedNow = new Set((await lines('data/blocked.txt')).map(s => s.split(/\s/)[0].toLowerCase()));
   const text = await readFile('data/projects.tsv', 'utf8');
-  await writeFile('data/projects.tsv', text.split('\n').map(line => {
-    if (!line || line.startsWith('#')) return line;
+  const [first, ...rows] = text.trimEnd().split('\n');
+  const relabelled = rows.map(line => {
     const f = line.split('\t').slice(0, 11);
     const key = f[0].toLowerCase();
     if (labels.has(key)) [f[3], f[4]] = labels.get(key);
-    return [...f, ...(rewrites.get(key) ?? ['', ''])].join('\t');
-  }).join('\n'));
+    return [...f, ...(rewrites.get(key) ?? ['', ''])];
+  }).filter(f => !blockedNow.has(f[0].toLowerCase())).sort((a, b) => b[1] - a[1] || byName(a[0], b[0]));
+  await writeFile('data/projects.tsv', `${[first, ...relabelled.map(f => f.join('\t'))].join('\n')}\n`);
   process.exit(0);
 }
 
@@ -132,7 +136,7 @@ await pool(keep, 10, async r => {
     pushed: r.pushedAt.slice(0, 10), created: r.createdAt.slice(0, 10), topics: r.repositoryTopics.nodes.map(n => n.topic.name),
   });
 });
-projects.sort((a, b) => b.stars - a.stars || a.repo.localeCompare(b.repo));
+projects.sort((a, b) => b.stars - a.stars || byName(a.repo, b.repo));
 if (projects.length < 100) throw new Error(`only ${projects.length} projects: refusing to replace the data`);
 
 // Blood type and topic: data/types.tsv decides, a keyword guess fills the gaps.
@@ -160,5 +164,8 @@ const rows = projects.map(p => {
   return [p.repo, p.stars, p.share, type, topic, p.package ? 1 : 0, p.archived ? 1 : 0, p.license === 'NOASSERTION' ? '' : p.license, p.pushed, p.created, clean(p.description), ...(rewrites.get(p.repo.toLowerCase()) ?? ['', ''])].join('\t');
 });
 await mkdir('data', { recursive: true });
-await writeFile('data/projects.tsv', `#${new Date().toISOString().slice(0, 10)}\t${names.length}\n${rows.join('\n')}\n`);
+// A quick run looks at fewer repositories, so it keeps the count of the last full run.
+const counted = Number((await readFile('data/projects.tsv', 'utf8').catch(() => '')).split('\n')[0].split('\t')[1]) || 0;
+const looked = process.argv.includes('--quick') ? Math.max(counted, names.length) : names.length;
+await writeFile('data/projects.tsv', `#${new Date().toISOString().slice(0, 10)}\t${looked}\n${rows.join('\n')}\n`);
 console.log(`${projects.length} projects written, ${guessed} typed by keyword, ${unread} could not be read`);
