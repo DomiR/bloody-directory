@@ -34,7 +34,9 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+/* Keep room for the scrollbar, so short pages and empty searches don't move sideways. */
+html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+@supports not (scrollbar-gutter: stable) { html { overflow-y: scroll; } }
 body {
   margin: 0;
   background: var(--paper);
@@ -157,8 +159,8 @@ input::placeholder { color: var(--soft); opacity: 1; }
 .after p { margin-bottom: 1rem; }
 
 /* For agents */
-.agents { position: relative; padding-block: 3.5rem; color: var(--on-deep); }
-.agents::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); background: var(--deep); }
+/* The border image paints the band to both screen edges without making the page wider. */
+.agents { padding-block: 3.5rem; border-image: conic-gradient(var(--deep) 0 0) fill 0 / 0 / 0 100vw; color: var(--on-deep); }
 main > .agents:first-child { margin-top: 0; }
 .agents a { color: inherit; }
 .agents :focus-visible { outline-color: #fff; }
