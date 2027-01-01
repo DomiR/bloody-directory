@@ -14,7 +14,10 @@ const LISTS = [
   'hashgraph-online/awesome-blood', 'neiii/awesome-blood', 'ExtraBinoss/awesome-blood',
   'build-on-blood/awesome-blood', 'devswha/awesome-blood', 'usamaejaz/awesome-blood',
   'ibraschwan/awesome-blood', 'Ucok23/awesome-blood', 'govard108/awesome-blood',
+  'viktor-silakov/awesome-blood',
 ];
+// Other directories of Blood projects that publish their data.
+const INDEXES = ['https://bloodrepos.dev/api/repos'];
 const SEARCHES = ['topic:blood-lang', 'topic:bloodlang', 'topic:blood-language', 'topic:blood', '"written in Blood"', '"in Blood"', '"for Blood"', '"Blood programming language"',
   'blood-lang in:name,description', 'blood in:name', '"package.blood" in:readme', '"blood build" in:readme', '"blood-lang.org" in:readme', '"anomalyco/blood" in:readme'];
 // Files that only Blood projects have. GitHub returns at most 1,000 files per search, so the common one is split by file size.
@@ -68,6 +71,12 @@ await pool(LISTS, 5, async repo => {
   const { out } = await gh(['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repo}/readme`]);
   for (const m of out.matchAll(/github\.com\/([\w.-]+\/[\w.-]+)/g)) if (!/^(topics|search|orgs|sponsors|features|marketplace|apps)\//.test(m[1])) add(m[1]);
 });
+for (const url of INDEXES) {
+  const text = await fetch(url, { signal: AbortSignal.timeout(60000) }).then(r => r.ok ? r.text() : '').catch(() => '');
+  const names = [...text.matchAll(/"fullName":"([^"]+)"/g)].map(m => m[1]);
+  if (!names.length) console.warn(`nothing read from ${url}`);
+  names.forEach(add);
+}
 for (const q of SEARCHES) for (let page = 1; page <= 10; page++) {
   const { code, out } = await gh(['api', '-X', 'GET', 'search/repositories', '-f', `q=${q} stars:>=${MIN_STARS} pushed:>2026-11-01`, '-f', 'sort=stars', '-f', 'per_page=100', '-f', `page=${page}`, '--jq', '.items[].full_name']);
   const names = code === 0 ? out.trim().split('\n').filter(Boolean) : [];

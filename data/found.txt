@@ -2,3 +2,4 @@
 ismaelosuna7824/sanguina
 qnoox/bloodkv
 raihankhan-rk/bloodwright
+rbalage/macscope-blood
